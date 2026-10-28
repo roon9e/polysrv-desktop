@@ -24,14 +24,14 @@ jobs:
       fail-fast: false
       matrix:
         arch: [arm64, x64]
-        os: [macos-15, macos-15-intel]
+        os: [macos-26, macos-15-intel]
         defines:
           - ""
         exclude:
           - arch: arm64
             os: macos-15-intel
           - arch: x64
-            os: macos-15
+            os: macos-26
 
     env:
       GIT: "https://github.com"
