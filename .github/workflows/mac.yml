@@ -104,7 +104,7 @@ jobs:
 
           ./configure.sh \
           -G Ninja \
-          -D CMAKE_BUILD_TYPE=Debug \
+          -D CMAKE_BUILD_TYPE=Release \
           -D CMAKE_OSX_ARCHITECTURES=$MACOSX_ARCH \
           -D DESKTOP_APP_MAC_ARCH=$MACOSX_ARCH \
           -D CMAKE_COMPILE_WARNING_AS_ERROR=ON \
