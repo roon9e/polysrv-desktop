@@ -66,19 +66,10 @@ jobs:
         run: |
           mkdir -p release
           if [ -f artifacts/linux/PolySRV ]; then cp artifacts/linux/PolySRV release/PolySRV-linux-x64; fi
-          if [ -f artifacts/linux/Updater ]; then cp artifacts/linux/Updater release/Updater-linux-x64; fi
           if [ -f artifacts/macos-arm64/PolySRV-macos-arm64.dmg ]; then cp artifacts/macos-arm64/PolySRV-macos-arm64.dmg release/; fi
           if [ -f artifacts/macos-x64/PolySRV-macos-x64.dmg ]; then cp artifacts/macos-x64/PolySRV-macos-x64.dmg release/; fi
-          if [ -f artifacts/windows/PolySRV.exe ]; then
-            assets=(artifacts/windows/PolySRV.exe)
-            if [ -f artifacts/windows/Updater.exe ]; then assets+=(artifacts/windows/Updater.exe); fi
-            zip -j release/PolySRV-windows-x64.zip "${assets[@]}"
-          fi
-          if [ -f artifacts/windows-arm64/PolySRV.exe ]; then
-            assets=(artifacts/windows-arm64/PolySRV.exe)
-            if [ -f artifacts/windows-arm64/Updater.exe ]; then assets+=(artifacts/windows-arm64/Updater.exe); fi
-            zip -j release/PolySRV-windows-arm64.zip "${assets[@]}"
-          fi
+          if [ -f artifacts/windows/PolySRV.exe ]; then cp artifacts/windows/PolySRV.exe release/PolySRV-windows-x64.exe; fi
+          if [ -f artifacts/windows-arm64/PolySRV.exe ]; then cp artifacts/windows-arm64/PolySRV.exe release/PolySRV-windows-arm64.exe; fi
           ls -l release
 
       - name: Create the checksums.
