@@ -30,6 +30,7 @@ jobs:
       UPLOAD_ARTIFACT: "true"
       ONLY_CACHE: "false"
       PREPARE_PATH: "Telegram/build/prepare/prepare.py"
+      SKIP_DUMPSYMS: "1"
 
     defaults:
       run:
@@ -186,7 +187,8 @@ jobs:
       - name: Libraries.
         id: libraries
         run: |
-          %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat silent skip-symbols ${{ matrix.qt }}
+          set CARGO_INCREMENTAL=0
+          %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat skip-release silent
 
       - name: Hash the prepared cache keys.
         if: steps.libraries.outcome == 'success'
