@@ -188,7 +188,7 @@ jobs:
         id: libraries
         run: |
           set CARGO_INCREMENTAL=0
-          %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat skip-release silent
+          %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat silent
 
       - name: Hash the prepared cache keys.
         if: steps.libraries.outcome == 'success'
