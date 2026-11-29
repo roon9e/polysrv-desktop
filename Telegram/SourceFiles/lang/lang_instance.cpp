@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_instance.h"
 
 #include "core/application.h"
+#include "core/branding.h"
 #include "storage/serialize_common.h"
 #include "storage/localstorage.h"
 #include "ui/boxes/confirm_box.h"
@@ -734,6 +735,12 @@ QString Instance::getNonDefaultValue(const QByteArray &key) const {
 void Instance::applyValue(const QByteArray &key, const QByteArray &value) {
 	_nonDefaultValues[key] = value;
 	ParseKeyValue(key, value, [&](ushort key, QString &&value) {
+		// The server language pack says the original product name; the
+		// fork keeps its own brand in the entries that name the app.
+		if (key == tr::lng_open_from_tray.base
+			|| key == tr::lng_quit_from_tray.base) {
+			value.replace(u"Telegram"_q, Branding::ShortAppName.utf16());
+		}
 		_nonDefaultSet[key] = 1;
 		if (!_derived) {
 			_values[key] = std::move(value);
