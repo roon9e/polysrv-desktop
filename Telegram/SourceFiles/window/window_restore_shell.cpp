@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "core/branding.h"
 #include "window/window_restore_shell.h"
 
 #include "base/platform/base_platform_info.h"
@@ -30,7 +31,7 @@ RestoreShell::RestoreShell(
 	const QString &title,
 	Core::WindowPosition position)
 : _window(base::make_unique_q<Ui::RpWindow>()) {
-	_window->setTitle(title.isEmpty() ? u"Telegram"_q : title);
+	_window->setTitle(title.isEmpty() ? Branding::ShortAppName.utf16() : title);
 	_window->setMinimumSize(
 		QSize(st::windowShellMinWidth, st::windowShellMinHeight));
 	setupBody();

@@ -869,6 +869,7 @@ win:
     echo cpu_family = '%TARGET%' >> %FILE%
     echo cpu = '%TARGET%' >> %FILE%
     echo endian = 'little' >> %FILE%
+    %THIRDPARTY_DIR%\\msys64\\usr\\bin\\sed.exe -i "s/ && __has_include_next(<stdatomic.h>)//" include/compat/msvc/stdatomic.h
 
 depends:python/Scripts/activate.bat
     %THIRDPARTY_DIR%\\python\\Scripts\\activate.bat
