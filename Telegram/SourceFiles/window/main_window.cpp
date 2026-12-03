@@ -69,6 +69,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #ifdef Q_OS_MACOS
 #include "platform/mac/global_menu_mac.h"
+#include "platform/mac/main_window_mac.h"
 #endif // Q_OS_MACOS
 
 #include <QtCore/QMimeData>
@@ -526,6 +527,7 @@ bool MainWindow::hideNoQuit() {
 	if (workMode == Mode::TrayOnly || workMode == Mode::WindowAndTray) {
 		if (minimizeToTray()) {
 			if (const auto controller = sessionController()) {
+				controller->closeNews();
 				controller->clearSectionStack();
 			}
 			return true;
@@ -545,6 +547,7 @@ bool MainWindow::hideNoQuit() {
 	controller().updateIsActiveBlur();
 	updateGlobalMenu();
 	if (const auto controller = sessionController()) {
+		controller->closeNews();
 		controller->clearSectionStack();
 	}
 	return true;
@@ -982,6 +985,15 @@ void MainWindow::updateTitle() {
 		return;
 	}
 
+	const auto applyTitle = [&](
+			const QString &text,
+			[[maybe_unused]] PeerData *peer = nullptr) {
+#ifdef Q_OS_MACOS
+		static_cast<Platform::MainWindow*>(this)->setDialogTitle(text, peer);
+#else // Q_OS_MACOS
+		setTitle(text);
+#endif // Q_OS_MACOS
+	};
 	const auto suffix = nativeTitleSuffix();
 	const auto settings = Core::App().settings().windowTitleContent();
 	const auto locked = Core::App().passcodeLocked();
@@ -999,15 +1011,19 @@ void MainWindow::updateTitle() {
 		? TitleFromSeparateSharedMedia(settings, session->windowId())
 		: QString();
 	if (!separateSharedMediaTitle.isEmpty()) {
-		setTitle(separateSharedMediaTitle + suffix);
+		applyTitle(separateSharedMediaTitle + suffix);
 		return;
 	}
-	const auto key = (session && !settings.hideChatName)
-		? session->activeChatCurrent()
-		: Dialogs::Key();
+	const auto key = session ? session->activeChatCurrent() : Dialogs::Key();
 	const auto thread = key ? key.thread() : nullptr;
-	if (!thread) {
-		setTitle((user.isEmpty() ? Branding::ShortAppName.utf16() : user) + added + suffix);
+	if (!thread || settings.hideChatName) {
+		const auto peer = thread
+			? thread->owningHistory()->peer.get()
+			: nullptr;
+		const auto title = user.isEmpty()
+			? Branding::ShortAppName.utf16()
+			: user;
+		applyTitle(title + added + suffix, peer);
 		return;
 	}
 	const auto history = thread->owningHistory();
@@ -1027,7 +1043,7 @@ void MainWindow::updateTitle() {
 		: !added.isEmpty()
 		? u" \u2013"_q
 		: QString();
-	setTitle(primary + middle + added + suffix);
+	applyTitle(primary + middle + added + suffix, history->peer);
 }
 
 QRect MainWindow::computeDesktopRect() const {
