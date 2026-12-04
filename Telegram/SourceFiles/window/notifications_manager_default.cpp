@@ -7,6 +7,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/notifications_manager_default.h"
 
+#include "platform/platform_notifications_manager.h"
+#include "platform/platform_specific.h"
+#include "core/branding.h"
+#include "core/application.h"
+#include "core/ui_integration.h"
 #include "base/platform/base_platform_last_input.h"
 #include "base/call_delayed.h"
 #include "base/qt_signal_producer.h"
@@ -1036,7 +1041,7 @@ void Notification::updateNotifyDisplay() {
 				: TextWithEntities{ name };
 		};
 		auto title = options.hideNameAndPhoto
-			? TextWithEntities{ u"Telegram Desktop"_q }
+			? TextWithEntities{ Branding::AppName.utf16() }
 			: reminder
 			? tr::lng_notification_reminder(tr::now, tr::marked)
 			: topicWithChat();

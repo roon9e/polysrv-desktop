@@ -5,8 +5,10 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "core/branding.h"
 #include "intro/intro_start.h"
 
+#include "intro/intro_server_select.h"
 #include "intro/intro_phone.h"
 #include "intro/intro_qr.h"
 #include "lang/lang_keys.h"
@@ -24,14 +26,14 @@ StartWidget::StartWidget(
 	not_null<Data*> data)
 : Step(parent, account, data, true) {
 	setMouseTracking(true);
-	setTitleText(rpl::single(u"Telegram Desktop"_q));
+	setTitleText(rpl::single(Branding::AppName.utf16()));
 	setDescriptionText(tr::lng_intro_about());
 	show();
 }
 
 void StartWidget::submit() {
 	account().destroyStaleAuthorizationKeys();
-	goNext<QrWidget>();
+	goNext<ServerSelectWidget>();
 }
 
 rpl::producer<QString> StartWidget::nextButtonText() const {

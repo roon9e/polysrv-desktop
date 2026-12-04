@@ -8,6 +8,21 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/main_window.h"
 
 #include "api/api_updates.h"
+#include "storage/localstorage.h"
+#include "platform/platform_specific.h"
+#include "ui/platform/ui_platform_window.h"
+#include "ui/platform/ui_platform_window_title.h"
+#include "platform/platform_window_title.h"
+#include "history/history.h"
+#include "info/media/info_media_widget.h" // SharedMediaTitle.
+#include "window/window_saved_windows.h"
+#include "window/window_separate_id.h"
+#include "window/window_session_controller.h"
+#include "window/window_lock_widgets.h"
+#include "window/window_controller.h"
+#include "main/main_account.h" // Account::sessionValue.
+#include "main/main_domain.h"
+#include "core/branding.h"
 #include "apiwrap.h"
 #include "base/crc32hash.h"
 #include "base/options.h"
@@ -1005,7 +1020,9 @@ void MainWindow::updateTitle() {
 		const auto peer = thread
 			? thread->owningHistory()->peer.get()
 			: nullptr;
-		const auto title = user.isEmpty() ? u"Telegram"_q : user;
+		const auto title = user.isEmpty()
+			? Branding::ShortAppName.utf16()
+			: user;
 		applyTitle(title + added + suffix, peer);
 		return;
 	}
