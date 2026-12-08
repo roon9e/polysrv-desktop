@@ -356,7 +356,7 @@ void HeaderRow::paintEvent(QPaintEvent *e) {
 	if (!_editable) {
 		return;
 	}
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	p.setClipRect(e->rect());
 	PainterHighQualityEnabler hq(p);
 	const auto radius = st::introServerRowRadius;
@@ -421,7 +421,7 @@ void StatusBlock::setOnline(bool online, int latencyMs) {
 }
 
 void StatusBlock::paintEvent(QPaintEvent *e) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	p.setClipRect(e->rect());
 	PainterHighQualityEnabler hq(p);
 
