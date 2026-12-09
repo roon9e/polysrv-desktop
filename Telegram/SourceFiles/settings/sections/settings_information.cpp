@@ -7,11 +7,64 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/sections/settings_information.h"
 
+#include "settings/sections/settings_main.h"
+#include "settings/settings_builder.h"
+#include "settings/settings_common_session.h"
+#include "settings/business/settings_chatbots.h"
+#include "ui/wrap/vertical_layout.h"
+#include "ui/wrap/padding_wrap.h"
+#include "ui/wrap/slide_wrap.h"
+#include "ui/widgets/labels.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/popup_menu.h"
+#include "ui/widgets/box_content_divider.h"
+#include "ui/widgets/menu/menu_add_action_callback_factory.h"
+#include "ui/boxes/confirm_box.h"
+#include "ui/controls/button_context_menu.h"
+#include "ui/controls/userpic_button.h"
+#include "ui/new_badges.h"
+#include "ui/text/text_utilities.h"
+#include "ui/delayed_activation.h"
+#include "ui/painter.h"
+#include "ui/vertical_list.h"
+#include "ui/unread_badge_paint.h"
+#include "ui/ui_utility.h"
+#include "core/application.h"
+#include "core/click_handler_types.h"
+#include "core/core_settings.h"
+#include "chat_helpers/emoji_suggestions_widget.h"
+#include "boxes/add_contact_box.h"
+#include "boxes/premium_limits_box.h"
+#include "boxes/username_box.h"
+#include "boxes/peers/edit_peer_color_box.h"
+#include "data/business/data_business_chatbots.h"
+#include "data/data_session.h"
+#include "data/data_user.h"
+#include "data/data_peer_values.h"
+#include "data/data_changes.h"
+#include "data/data_channel.h"
+#include "data/data_premium_limits.h"
+#include "info/profile/info_profile_values.h"
+#include "info/profile/info_profile_badge.h"
+#include "info/profile/info_profile_phone_menu.h"
+#include "lang/lang_keys.h"
+#include "menu/menu_mark_as_read.h"
+#include "main/main_account.h"
+#include "main/main_session.h"
+#include "main/main_domain.h"
+#include "mtproto/mtproto_dc_options.h"
+#include "polysrv/polysrv_servers.h"
+#include "window/window_session_controller.h"
+#include "window/window_controller.h"
+#include "window/window_peer_menu.h"
+#include "apiwrap.h"
 #include "api/api_peer_photo.h"
 #include "api/api_user_names.h"
 #include "api/api_user_privacy.h"
 #include "apiwrap.h"
 #include "base/call_delayed.h"
+#include "base/flat_set.h"
 #include "base/options.h"
 #include "base/random.h"
 #include "base/unixtime.h"
@@ -246,6 +299,8 @@ private:
 	void setup();
 
 	[[nodiscard]] not_null<Ui::SlideWrap<Ui::SettingsButton>*> setupAdd();
+	[[nodiscard]] Fn<void(Qt::KeyboardModifiers)> switchCallback(
+		not_null<::Main::Account*> account);
 	void rebuild();
 
 	const not_null<Window::SessionController*> _controller;
@@ -253,13 +308,10 @@ private:
 	int _outerIndex = 0;
 
 	Ui::SlideWrap<Ui::SettingsButton> *_addAccount = nullptr;
-	base::flat_map<
-		not_null<::Main::Account*>,
-		base::unique_qptr<Ui::SettingsButton>> _watched;
+	Ui::VerticalLayout *_inner = nullptr;
+	base::flat_set<not_null<::Main::Account*>> _watched;
 
 	base::unique_qptr<Ui::PopupMenu> _contextMenu;
-	std::unique_ptr<Ui::VerticalLayoutReorder> _reorder;
-	int _reordering = 0;
 
 	rpl::event_stream<> _closeRequests;
 
@@ -1007,7 +1059,7 @@ void AccountsList::setup() {
 			return false;
 		};
 		for (auto i = _watched.begin(); i != _watched.end();) {
-			if (!exists(i->first)) {
+			if (!exists(*i)) {
 				i = _watched.erase(i);
 			} else {
 				++i;
@@ -1026,9 +1078,6 @@ void AccountsList::setup() {
 
 	Core::App().domain().maxAccountsChanges(
 	) | rpl::on_next([=] {
-		for (auto i = _watched.begin(); i != _watched.end(); i++) {
-			i->second = nullptr;
-		}
 		rebuild();
 	}, _outer->lifetime());
 }
@@ -1106,99 +1155,110 @@ not_null<Ui::SlideWrap<Ui::SettingsButton>*> AccountsList::setupAdd() {
 	return result;
 }
 
-void AccountsList::rebuild() {
-	const auto inner = _outer->insert(
-		_outerIndex,
-		object_ptr<Ui::VerticalLayout>(_outer.get()));
-
-	_reorder = std::make_unique<Ui::VerticalLayoutReorder>(inner);
-	_reorder->updates(
-	) | rpl::on_next([=](Ui::VerticalLayoutReorder::Single data) {
-		using State = Ui::VerticalLayoutReorder::State;
-		if (data.state == State::Started) {
-			++_reordering;
-		} else {
-			Ui::PostponeCall(inner, [=] {
-				--_reordering;
-			});
-			if (data.state == State::Applied) {
-				std::vector<uint64> order;
-				order.reserve(inner->count());
-				for (auto i = 0; i < inner->count(); i++) {
-					for (const auto &[account, button] : _watched) {
-						if (button.get() == inner->widgetAt(i)) {
-							order.push_back(account->session().uniqueId());
-						}
-					}
-				}
-				Core::App().settings().setAccountsOrder(order);
-				Core::App().saveSettings();
-			}
+Fn<void(Qt::KeyboardModifiers)> AccountsList::switchCallback(
+		not_null<::Main::Account*> account) {
+	return [=](Qt::KeyboardModifiers modifiers) {
+		if (account == &_controller->session().account()) {
+			_closeRequests.fire({});
+			return;
 		}
-	}, inner->lifetime());
+		const auto newWindow = (modifiers & Qt::ControlModifier);
+		auto activate = [=, guard = _accountSwitchGuard.make_guard()]{
+			if (guard) {
+				if (newWindow) {
+					_closeRequests.fire({});
+					Core::App().ensureSeparateWindowFor(account);
+				}
+				Core::App().domain().maybeActivate(account);
+			}
+		};
+		if (const auto window = Core::App().separateWindowFor(account)) {
+			_closeRequests.fire({});
+			window->activate();
+		} else {
+			base::call_delayed(
+				st::defaultRippleAnimation.hideDuration,
+				account,
+				std::move(activate));
+		}
+	};
+}
 
+void AccountsList::rebuild() {
+	// WHY: a list inserted on every rebuild left the rows of the previous
+	// one above it, and the server headers would have doubled on top.
+	if (!_inner) {
+		_inner = _outer->insert(
+			_outerIndex,
+			object_ptr<Ui::VerticalLayout>(_outer.get()));
+	} else {
+		_inner->clear();
+	}
+	const auto inner = not_null{ _inner };
 	const auto premiumLimit = _controller->session().domain().maxAccounts();
 	const auto list = _controller->session().domain().orderedAccounts();
-	for (const auto &account : list) {
-		auto i = _watched.find(account);
-		Assert(i != _watched.end());
 
-		auto &button = i->second;
-		if (!account->sessionExists() || list.size() == 1) {
-			button = nullptr;
-		} else if (!button) {
-			const auto nextIsLocked = (inner->count() >= premiumLimit);
-			auto callback = [=](Qt::KeyboardModifiers modifiers) {
-				if (_reordering) {
-					return;
+	auto buttons = 0;
+	const auto addButton = [&](not_null<::Main::Account*> account) {
+		const auto nextIsLocked = (buttons >= premiumLimit);
+		++buttons;
+		inner->add(MakeAccountButton(
+			inner,
+			_controller,
+			account,
+			switchCallback(account),
+			nextIsLocked));
+	};
+
+	if (list.size() > 1) {
+		auto accounts = std::vector<not_null<::Main::Account*>>();
+		accounts.reserve(list.size());
+		for (const auto &account : list) {
+			if (account->sessionExists()) {
+				accounts.push_back(account);
+			}
+		}
+		if (accounts.size() > 1) {
+			auto grouped = std::vector<std::pair<
+				PolySrv::Server,
+				not_null<::Main::Account*>>>();
+			grouped.reserve(accounts.size());
+			for (const auto account : accounts) {
+				const auto found = PolySrv::FindServer(account->serverId());
+				grouped.emplace_back(
+					found
+						? *found
+						: PolySrv::ServerForScope(account->serverScope()),
+					account);
+			}
+			std::stable_sort(grouped.begin(), grouped.end(),
+			[](const auto &a, const auto &b) {
+				if (a.first.isTelegram != b.first.isTelegram) {
+					return a.first.isTelegram;
 				}
-				if (account == &_controller->session().account()) {
-					_closeRequests.fire({});
-					return;
+				return a.first.name < b.first.name;
+			});
+			auto lastId = QString();
+			for (const auto &[server, account] : grouped) {
+				if (server.id != lastId) {
+					lastId = server.id;
+					Ui::AddSubsectionTitle(inner, rpl::single(server.name));
 				}
-				const auto newWindow = (modifiers & Qt::ControlModifier);
-				auto activate = [=, guard = _accountSwitchGuard.make_guard()]{
-					if (guard) {
-						_reorder->finishReordering();
-						if (newWindow) {
-							_closeRequests.fire({});
-							Core::App().ensureSeparateWindowFor(account);
-						}
-						Core::App().domain().maybeActivate(account);
-					}
-				};
-				if (const auto window = Core::App().separateWindowFor(
-						account)) {
-					_closeRequests.fire({});
-					window->activate();
-				} else {
-					base::call_delayed(
-						st::defaultRippleAnimation.hideDuration,
-						account,
-						std::move(activate));
-				}
-			};
-			button.reset(inner->add(MakeAccountButton(
-				inner,
-				_controller,
-				account,
-				std::move(callback),
-				nextIsLocked)));
+				addButton(account);
+			}
+		} else {
+			for (const auto account : accounts) {
+				addButton(account);
+			}
 		}
 	}
 	inner->resizeToWidth(_outer->width());
 
 	const auto count = int(list.size());
 
-	_reorder->addPinnedInterval(
-		premiumLimit,
-		std::max(1, count - premiumLimit));
-
 	_addAccount->toggle(
 		(count < ::Main::Domain::kPremiumMaxAccounts),
 		anim::type::instant);
-
-	_reorder->start();
 }
 
 void BuildInformationSection(SectionBuilder &builder) {

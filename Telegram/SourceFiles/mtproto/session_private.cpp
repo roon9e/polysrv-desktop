@@ -382,6 +382,11 @@ void SessionPrivate::cdnConfigChanged() {
 
 void SessionPrivate::dcOptionsChanged() {
 	_retryTimeout = 1;
+	if (_instance->dcOptions().optionsLocked()) {
+		destroyAllConnections();
+		connectToServer(false);
+		return;
+	}
 	connectToServer(true);
 }
 
